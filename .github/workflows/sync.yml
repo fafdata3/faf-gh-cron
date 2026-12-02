@@ -90,11 +90,14 @@ on:
         default: ''
 
 concurrency:
-  # Grupo por defecto: el cron y los despliegues se serializan. Los rellenos
-  # dirigidos pueden usar job_group=fill-<fuente> para ir en paralelo (con
-  # no_rebuild=true, sin tocar la web).
-  group: faf-sync-${{ inputs.job_group || 'main' }}
-  cancel-in-progress: false
+  # Despliegues (no_rebuild != true, incluido el cron) van SIEMPRE al grupo
+  # faf-sync-main con cancel-in-progress=true: un build nuevo cancela a uno
+  # viejo en curso, evitando que un run obsoleto (clon de un HEAD anterior)
+  # pise el app.js recien desplegado en Cloudflare Pages. Los rellenos
+  # dirigidos (no_rebuild=true con job_group=fill-<fuente>) conservan su
+  # propio grupo y NO se cancelan, para no interrumpir las descargas.
+  group: faf-sync-${{ (inputs.no_rebuild == true && inputs.job_group != '') && inputs.job_group || 'main' }}
+  cancel-in-progress: ${{ inputs.no_rebuild != true }}
 
 permissions:
   contents: none

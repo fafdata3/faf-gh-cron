@@ -97,7 +97,10 @@ concurrency:
   # dirigidos (no_rebuild=true con job_group=fill-<fuente>) conservan su
   # propio grupo y NO se cancelan, para no interrumpir las descargas.
   group: faf-sync-${{ (inputs.no_rebuild == true && inputs.job_group != '') && inputs.job_group || 'main' }}
-  cancel-in-progress: ${{ inputs.no_rebuild != true }}
+  # Solo los dispatch manuales cancelan en curso (matan builds manuales
+  # obsoletos). Los crons (schedule) NO se cancelan: encolan y completan,
+  # para que el deploy periodico siempre llegue a publicar.
+  cancel-in-progress: ${{ github.event_name == 'workflow_dispatch' && inputs.no_rebuild != true }}
 
 permissions:
   contents: none

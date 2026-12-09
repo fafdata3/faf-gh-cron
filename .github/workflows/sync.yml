@@ -128,9 +128,11 @@ jobs:
           pip install --quiet -r requirements.txt
 
       - name: Instalar Chrome + chromedriver (Selenium Modo 7)
+        id: setupchrome
         uses: browser-actions/setup-chrome@v1
         with:
           chrome-version: stable
+          install-chromedriver: true
       - name: Exponer ruta de Chrome
         run: |
           CHROME_BIN=$(find /opt/hostedtoolcache/setup-chrome -name 'chrome' -type f 2>/dev/null | head -1)
@@ -141,20 +143,30 @@ jobs:
           CHROME_VER=$("$CHROME_BIN" --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+' | head -1)
           echo "Chrome: $CHROME_BIN ($CHROME_VER)"
 
-      - name: Descargar chromedriver del mismo build (Selenium Modo 7)
+      - name: Resolver chromedriver (robusto, no fatal)
         run: |
-          CHROME_BIN="$CHROME_BIN"
-          CHROME_VER=$("$CHROME_BIN" --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+' | head -1)
-          echo "chrome-version=$CHROME_VER"
-          if [ -z "$CHROME_VER" ]; then exit 1; fi
-          mkdir -p "$RUNNER_TEMP/driver"
-          curl -fsSL "https://storage.googleapis.com/chrome-for-testing-public/$CHROME_VER/linux64/chromedriver-linux64.zip" \
-            -o "$RUNNER_TEMP/driver/cd.zip"
-          cd "$RUNNER_TEMP/driver" && unzip -q -o cd.zip
-          DRV=$(find "$RUNNER_TEMP/driver" -name chromedriver -type f | head -1)
-          chmod 755 "$DRV"
-          echo "CHROMEDRIVER=$DRV" | tee -a $GITHUB_ENV
-          "$DRV" --version
+          set +e
+          # 1) El que instala setup-chrome (install-chromedriver) queda en PATH.
+          DRV="$(command -v chromedriver || true)"
+          # 2) Fallback: Chrome for Testing (solo sirve si la version EXISTE en el bucket).
+          if [ -z "$DRV" ]; then
+            CHROME_VER=$("$CHROME_BIN" --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+' | head -1)
+            echo "chromedriver no en PATH; intento CfT para $CHROME_VER"
+            mkdir -p "$RUNNER_TEMP/driver"
+            if curl -fsSL "https://storage.googleapis.com/chrome-for-testing-public/$CHROME_VER/linux64/chromedriver-linux64.zip" -o "$RUNNER_TEMP/driver/cd.zip"; then
+              (cd "$RUNNER_TEMP/driver" && unzip -q -o cd.zip)
+              DRV=$(find "$RUNNER_TEMP/driver" -name chromedriver -type f | head -1)
+            fi
+          fi
+          if [ -n "$DRV" ] && [ -x "$DRV" ]; then
+            chmod 755 "$DRV" 2>/dev/null || true
+            echo "CHROMEDRIVER=$DRV" | tee -a $GITHUB_ENV
+            "$DRV" --version || true
+          else
+            echo "::warning::sin chromedriver; Modo 7 (Selenium) se omite, el sync sigue por el fallback HTTP"
+          fi
+          # NUNCA abortar el job por el driver: el sync debe ejecutarse igualmente.
+          exit 0
 
       - name: Configurar env de Pages (Supabase para /api/config)
         continue-on-error: true

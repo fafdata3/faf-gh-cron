@@ -6,6 +6,9 @@ on:
     # Dos pasadas cada 2 h, en minutos distintos para no solaparse.
     - cron: '23 */2 * * *'
     - cron: '46 */2 * * *'
+    # Diario (03:37 UTC / 04:37 Madrid): repaso de huecos de temporada
+    # (jornadas ya jugadas que quedaron varadas bajo el high).
+    - cron: '37 3 * * *'
   workflow_dispatch:
     inputs:
       rebuild_only:
@@ -289,6 +292,11 @@ jobs:
               ARGS="--sources ${{ github.event.inputs.sources }}"
             fi
             python -u sync_all.py --once --bootstrap --solo-fronte $ARGS 2>&1 | tee -a "$LIVE_LOG"
+          elif [ "${{ github.event.schedule }}" = "37 3 * * *" ]; then
+            # Cron diario automatico: repaso de huecos de temporada (jornadas
+            # ya jugadas que quedaron varadas) reutilizando el modo solo_fronte
+            # ya probado. Mismos parametros SEASON por defecto (8/16/600).
+            python -u sync_all.py --once --bootstrap --solo-fronte 2>&1 | tee -a "$LIVE_LOG"
           else
             ARGS=""
             if [ "${{ github.event.inputs.sources }}" != "" ]; then
